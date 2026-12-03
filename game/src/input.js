@@ -68,19 +68,18 @@ export function bindInput(root, { getState, restart, paint }) {
     }
 
     if (state.phase !== 'play') return;
-    if (key === 'Backspace') {
+    if (key === ' ') {
+      event.preventDefault();
+      if (!event.repeat) action('freeze');
+    } else if (key === 'Backspace') {
       event.preventDefault();
       action('undo');
     } else if (/^[a-z]$/i.test(key)) {
       event.preventDefault();
       if (event.repeat) return;
-      if (key.toLowerCase() === 'f' && !event.shiftKey) {
-        action('freeze');
-      } else {
-        root.querySelector('#compose').focus({ preventScroll: true });
-        selectLetter(state, key);
-        paint();
-      }
+      root.querySelector('#compose').focus({ preventScroll: true });
+      selectLetter(state, key);
+      paint();
     }
   });
 }

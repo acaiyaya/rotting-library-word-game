@@ -1,4 +1,11 @@
-export const ROUNDS = 5;
+export const SHELF_NAMES = Object.freeze([
+  'The Foyer',
+  'The Dusty Atlas Room',
+  'The Whispering Stacks',
+  'The Ink Cellar',
+  'The Locked Annex',
+]);
+export const ROUNDS = SHELF_NAMES.length;
 export const ROT_INTERVALS = Object.freeze([6, 5, 4.5, 4, 3.5]);
 export const ROUND_SECONDS = 60;
 export const RACK_SIZE = 9;

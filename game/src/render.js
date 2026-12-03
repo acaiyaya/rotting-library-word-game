@@ -1,4 +1,6 @@
-import { CHAIN_WINDOW_SECONDS, RACK_SIZE, ROT_INTERVALS, ROUND_SECONDS, ROUNDS, SAVE_WINDOW_SECONDS } from './config.js';
+import {
+  CHAIN_WINDOW_SECONDS, RACK_SIZE, ROT_INTERVALS, ROUND_SECONDS, ROUNDS, SAVE_WINDOW_SECONDS, SHELF_NAMES,
+} from './config.js';
 import { selectedWord } from './library.js';
 
 const points = new Intl.NumberFormat('en-US');
@@ -29,8 +31,7 @@ function controls() {
     <span>Click or type letters</span>
     <span><kbd>Enter</kbd> Rescue</span>
     <span><kbd>Backspace</kbd> Undo</span>
-    <span><kbd>F</kbd> Freeze</span>
-    <span><kbd>Shift</kbd> + <kbd>F</kbd> Spell F</span>
+    <span><kbd>Space</kbd> Freeze</span>
     <span><kbd>Esc</kbd> Pause</span>
   </div>`;
 }
@@ -93,23 +94,40 @@ function ledger() {
   </aside>`;
 }
 
-function playView() {
+function shelfLabel(state) {
+  return `Shelf ${state.round} / ${ROUNDS} — <span class="shelf-name">${state.shelfName}</span>`;
+}
+
+function shelfProgress(round) {
+  return `<ol class="shelf-progress" role="list" aria-label="Shelf progress">
+    ${SHELF_NAMES.map((name, index) => {
+      const complete = index + 1 < round;
+      const current = index + 1 === round;
+      return `<li class="shelf-step${complete ? ' is-complete' : ''}"${current ? ' aria-current="step"' : ''}>
+        <span class="shelf-marker" aria-hidden="true"></span>
+        <span>${name}${complete ? '<span class="visually-hidden">, complete</span>' : ''}</span>
+      </li>`;
+    }).join('')}
+  </ol>`;
+}
+
+function playView(state) {
   return `${header('<button class="button quiet pause-button" data-action="pause"><i aria-hidden="true"></i> Pause <kbd>Esc</kbd></button>')}
     <main class="play-view" aria-label="The Rotting Library game">
       <section class="game-board" aria-label="Current shelf">
         <div class="hud">
           <div class="shelf-stat">
-            <span class="stat-label" id="shelf-number"></span>
+            <span class="stat-label" id="shelf-number">${shelfLabel(state)}</span>
             <strong class="clock" id="round-clock"></strong>
             <div class="time-track" id="round-progress" role="progressbar" aria-label="Shelf time remaining" aria-valuemin="0" aria-valuemax="60">
               <div id="time-fill"></div>
             </div>
           </div>
           <div class="score-stat"><span class="stat-label">Score</span><strong id="score"></strong></div>
-          <button class="button freeze-button" data-action="freeze">
+          <button class="button freeze-button" data-action="freeze" aria-keyshortcuts="Space">
             <span class="freeze-icon" aria-hidden="true"></span>
             <span><strong id="freeze-title">Freeze</strong><small id="freezes-left"></small></span>
-            <kbd>F</kbd>
+            <kbd>Space</kbd>
           </button>
         </div>
         <section class="rack-area" aria-labelledby="rack-title">
@@ -139,7 +157,8 @@ function playView() {
         </div>
       </section>
       ${ledger()}
-      <section class="play-controls">${controls()}</section>
+      <footer class="play-controls">${controls()}</footer>
+      ${shelfProgress(state.round)}
     </main>
     <dialog class="pause-dialog paper" aria-labelledby="pause-title">
       ${seal}
@@ -155,15 +174,16 @@ function roundView(state) {
     <main class="interlude">
       <section class="round-card paper" aria-labelledby="round-title">
         ${seal}
-        <p class="eyebrow">Shelf ${state.round} / ${ROUNDS}</p>
-        <h1 id="round-title">Shelf complete</h1>
+        <p class="eyebrow">Shelf complete</p>
+        <h1 id="round-title">Shelf ${state.round} — ${state.shelfName}</h1>
         <div class="round-totals">
           <div><strong>${points.format(state.lastRound.words)}</strong><span>Words rescued</span></div>
           <div><strong>+${points.format(state.lastRound.points)}</strong><span>Shelf points</span></div>
           <div><strong>${points.format(state.score)}</strong><span>Total score</span></div>
         </div>
-        <p>The next shelf rots every ${ROT_INTERVALS[state.round]} seconds. Your Freeze is replenished.</p>
-        <button class="button primary" data-action="continue">Open shelf ${state.round + 1} <kbd>Enter</kbd></button>
+        <p><strong>Next: ${SHELF_NAMES[state.round]}</strong><br>
+          Letters rot every ${ROT_INTERVALS[state.round]} seconds. Your Freeze is replenished.</p>
+        <button class="button primary" data-action="continue">Continue <kbd>Enter</kbd></button>
       </section>
     </main>`;
 }
@@ -180,7 +200,7 @@ function endView(state, best) {
     <main class="end-view">
       <section class="closing paper" aria-labelledby="end-title">
         ${seal}
-        <p class="eyebrow">Shelf ${state.round} / ${ROUNDS}</p>
+        <p class="eyebrow">${shelfLabel(state)}</p>
         <h1 id="end-title">The library closes</h1>
         <div class="closing-score">
           <span class="stat-label">Total score</span>
@@ -237,6 +257,38 @@ function renderTile(button, tile, order, interval, frozen) {
   }
 }
 
+export function refreshLedgerHint(root) {
+  // Keep the staged play and end frames identical to their existing captures.
+  if (root.dataset.shot) return;
+  const list = root.querySelector('#ledger-list');
+  if (!list) return;
+
+  const scrollTop = list.scrollTop;
+  let hint = root.querySelector('#ledger-hint');
+  if (hint) hint.hidden = true;
+  if (list.scrollHeight <= list.clientHeight) {
+    list.removeAttribute('aria-describedby');
+    return;
+  }
+
+  if (!hint) {
+    list.insertAdjacentHTML('afterend', '<p class="ledger-hint" id="ledger-hint">Scroll for more</p>');
+    hint = root.querySelector('#ledger-hint');
+  }
+  hint.hidden = false;
+  list.scrollTop = scrollTop;
+
+  // Measure complete rows from the newest entry, even when the list is scrolled.
+  const visibleBottom = list.getBoundingClientRect().top - list.scrollTop + list.clientHeight;
+  let visible = 0;
+  for (const row of list.children) {
+    if (row.getBoundingClientRect().bottom > visibleBottom + 0.5) break;
+    visible++;
+  }
+  setText(hint, `Showing ${visible} of ${list.childElementCount} · Scroll for more`);
+  setAttribute(list, 'aria-describedby', 'ledger-hint');
+}
+
 function renderLedger(root, state) {
   const count = state.rescued.length;
   const list = root.querySelector('#ledger-list');
@@ -256,6 +308,7 @@ function renderLedger(root, state) {
       <div><strong>${entry.word}</strong>${badges}</div><span>+${points.format(entry.points)}</span>
     </li>`);
   }
+  refreshLedgerHint(root);
   if (!isAtTop) list.scrollTop = scroll + list.scrollHeight - extraHeight;
 }
 
@@ -264,7 +317,6 @@ function renderPlay(root, state) {
   const frozen = state.freezeRemaining > 0;
   const freezeTime = Math.ceil(Math.max(0, state.freezeRemaining - 1e-8));
   const clockText = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
-  setText(root.querySelector('#shelf-number'), `Shelf ${state.round} / ${ROUNDS}`);
   setText(root.querySelector('#round-clock'), clockText);
   const progress = root.querySelector('#round-progress');
   setAttribute(progress, 'aria-valuenow', String(seconds));
@@ -315,7 +367,7 @@ export function render(root, state, best = 0) {
     const wasPlaying = root.dataset.scene === 'play';
     root.dataset.scene = scene;
     if (scene === 'title') root.innerHTML = titleView();
-    if (scene === 'play') root.innerHTML = playView();
+    if (scene === 'play') root.innerHTML = playView(state);
     if (scene === 'round-complete') root.innerHTML = roundView(state);
     if (scene === 'end') root.innerHTML = endView(state, best);
 

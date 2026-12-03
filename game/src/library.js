@@ -1,7 +1,7 @@
 import {
   CHAIN_SCORE_PER_LEVEL, CHAIN_WINDOW_SECONDS, CRUMBLE_AFTER, FREEZE_SECONDS,
   FREEZES_PER_ROUND, MIN_WORD_LENGTH, RACK_SIZE, ROT_INTERVALS, ROUND_SECONDS,
-  ROUNDS, SAVE_MULTIPLIER, SAVE_WINDOW_SECONDS, WORD_SCORE_MULTIPLIER,
+  ROUNDS, SAVE_MULTIPLIER, SAVE_WINDOW_SECONDS, SHELF_NAMES, WORD_SCORE_MULTIPLIER,
 } from './config.js';
 import { createRandom, pickLetter } from './random.js';
 import { findWordFromLetters, isWord, matchWordToLetters } from './words.js';
@@ -17,6 +17,7 @@ export function createLibrary(seed = 1) {
     rng: createRandom(seed),
     phase: 'title',
     round: 0,
+    shelfName: null,
     remaining: 0,
     rotInterval: ROT_INTERVALS[0],
     freezeRemaining: 0,
@@ -68,6 +69,7 @@ export function startRound(state) {
   if (state.round >= ROUNDS) return false;
 
   state.round++;
+  state.shelfName = SHELF_NAMES[state.round - 1];
   state.phase = 'play';
   state.remaining = ROUND_SECONDS;
   state.rotInterval = ROT_INTERVALS[state.round - 1];

@@ -1,13 +1,13 @@
 import { bindInput } from './input.js';
 import { createLibrary, startRound, step, togglePause } from './library.js';
-import { render } from './render.js';
+import { refreshLedgerHint, render } from './render.js';
 import { stageShot } from './shots.js';
 
 const FRAME_STEP = 1 / 60;
 const BEST_KEY = 'rotting-library-best';
 const params = new URLSearchParams(location.search);
 const requestedShot = params.get('shot');
-const shot = ['start', 'play', 'end'].includes(requestedShot) ? requestedShot : null;
+const shot = ['start', 'play', 'shelf', 'end'].includes(requestedShot) ? requestedShot : null;
 const seedString = params.get('seed');
 const seed = seedString !== null && Number.isFinite(Number(seedString)) ? Number(seedString) : shot ? 1 : Date.now();
 const root = document.querySelector('#library');
@@ -52,6 +52,7 @@ if (shot) {
   });
 } else {
   bindInput(root, { getState: () => library, restart, paint });
+  window.addEventListener('resize', () => refreshLedgerHint(root));
 
   let previous = null;
   let accumulator = 0;
